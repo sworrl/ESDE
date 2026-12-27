@@ -754,6 +754,8 @@ void GamelistBase::removeMedia(FileData* game)
             break;
         removeEmptyDirFunc(systemMediaDir, mediaType, path);
     }
+
+    FileData::clearMediaDirCache();
 }
 
 void GamelistBase::populateList(const std::vector<FileData*>& files, FileData* firstEntry)

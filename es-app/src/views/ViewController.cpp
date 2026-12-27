@@ -1534,6 +1534,7 @@ void ViewController::reloadAll()
     if (mRenderer->getSDLWindow() == nullptr)
         return;
 
+    FileData::clearMediaDirCache();
     cancelViewTransitions();
 
     // Clear all GamelistViews.

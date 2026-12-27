@@ -111,6 +111,7 @@ void MiximageGenerator::startThread(std::promise<bool>* miximagePromise)
     }
 
     mResultMessage = mMessage;
+    FileData::clearMediaDirCache();
     mMiximagePromise->set_value(false);
 }
 

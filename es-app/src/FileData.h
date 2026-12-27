@@ -18,6 +18,7 @@
 #include "utils/StringUtil.h"
 
 #include <functional>
+#include <mutex>
 #include <unordered_map>
 
 enum FileType {
@@ -82,6 +83,7 @@ public:
     const bool getHasFoldersFlag() const { return mHasFolders; }
     static const std::string getROMDirectory();
     static const std::string getMediaDirectory();
+    static void clearMediaDirCache();
     const std::string getMediafilePath(const std::string& subdirectory) const;
     const std::string getImagePath() const;
     const std::string get3DBoxPath() const;
@@ -169,6 +171,13 @@ protected:
     std::string mSortTypeString = "";
 
 private:
+    static std::string lookupMediaInDirCache(const std::string& dirPath,
+                                             const std::string& stem,
+                                             const std::vector<std::string>& extensions);
+    static std::mutex sMediaDirCacheMutex;
+    static std::unordered_map<std::string, std::unordered_map<std::string, std::string>>
+        sMediaDirCache;
+
     FileType mType;
     std::string mPath;
     SystemEnvironmentData* mEnvData;

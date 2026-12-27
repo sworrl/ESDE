@@ -335,6 +335,79 @@ const std::string FileData::getMediaDirectory()
     return mediaDirPath;
 }
 
+std::mutex FileData::sMediaDirCacheMutex;
+std::unordered_map<std::string, std::unordered_map<std::string, std::string>>
+    FileData::sMediaDirCache;
+
+void FileData::clearMediaDirCache()
+{
+    std::lock_guard<std::mutex> lock {sMediaDirCacheMutex};
+    sMediaDirCache.clear();
+}
+
+std::string FileData::lookupMediaInDirCache(const std::string& dirPath,
+                                            const std::string& stem,
+                                            const std::vector<std::string>& extensions)
+{
+    std::string cacheKey {Utils::FileSystem::getGenericPath(dirPath)};
+    while (cacheKey.size() > 1 && cacheKey.back() == '/')
+        cacheKey.pop_back();
+#if defined(_WIN64)
+    const std::string lookupDirKey {Utils::String::toLower(cacheKey)};
+#else
+    const std::string& lookupDirKey {cacheKey};
+#endif
+
+    {
+        std::lock_guard<std::mutex> lock {sMediaDirCacheMutex};
+        auto it = sMediaDirCache.find(lookupDirKey);
+        if (it != sMediaDirCache.cend()) {
+            const auto& files {it->second};
+            for (const auto& ext : extensions) {
+#if defined(_WIN64)
+                const std::string fname {Utils::String::toLower(stem + ext)};
+#else
+                const std::string fname {stem + ext};
+#endif
+                auto fit = files.find(fname);
+                if (fit != files.cend())
+                    return fit->second;
+            }
+            return "";
+        }
+    }
+
+    // Populate outside the mutex to avoid blocking other threads during directory enumeration.
+    std::unordered_map<std::string, std::string> dirEntries;
+    const Utils::FileSystem::StringList content {Utils::FileSystem::getDirContent(cacheKey)};
+    dirEntries.reserve(content.size());
+    for (const auto& entry : content) {
+        std::string fname {Utils::FileSystem::getFileName(entry)};
+#if defined(_WIN64)
+        fname = Utils::String::toLower(fname);
+#endif
+        dirEntries.emplace(std::move(fname), entry);
+    }
+
+    std::string result;
+    for (const auto& ext : extensions) {
+#if defined(_WIN64)
+        const std::string fname {Utils::String::toLower(stem + ext)};
+#else
+        const std::string fname {stem + ext};
+#endif
+        auto fit = dirEntries.find(fname);
+        if (fit != dirEntries.cend()) {
+            result = fit->second;
+            break;
+        }
+    }
+
+    std::lock_guard<std::mutex> lock {sMediaDirCacheMutex};
+    sMediaDirCache.emplace(lookupDirKey, std::move(dirEntries));
+    return result;
+}
+
 const std::string FileData::getMediafilePath(const std::string& subdirectory) const
 {
     std::string subFolders;
@@ -344,17 +417,8 @@ const std::string FileData::getMediafilePath(const std::string& subdirectory) co
         subFolders =
             Utils::String::replace(Utils::FileSystem::getParent(mPath), mEnvData->mStartPath, "");
 
-    const std::string tempPath {getMediaDirectory() + mSystemName + "/" + subdirectory +
-                                subFolders + "/" + getDisplayName()};
-
-    // Look for an image file in the media directory.
-    for (auto& extension : sImageExtensions) {
-        const std::string mediaPath {tempPath + extension};
-        if (Utils::FileSystem::exists(mediaPath))
-            return mediaPath;
-    }
-
-    return "";
+    const std::string dirPath {getMediaDirectory() + mSystemName + "/" + subdirectory + subFolders};
+    return lookupMediaInDirCache(dirPath, getDisplayName(), sImageExtensions);
 }
 
 const std::string FileData::getImagePath() const
@@ -448,22 +512,13 @@ const std::string FileData::getVideoPath() const
         subFolders =
             Utils::String::replace(Utils::FileSystem::getParent(mPath), mEnvData->mStartPath, "");
 
-    const std::string tempPath {getMediaDirectory() + mSystemName + "/videos" + subFolders + "/" +
-                                getDisplayName()};
-
-    // Look for media in the media directory.
-    for (auto& extension : sVideoExtensions) {
-        const std::string mediaPath {tempPath + extension};
-        if (Utils::FileSystem::exists(mediaPath))
-            return mediaPath;
-    }
-
-    return "";
+    const std::string dirPath {getMediaDirectory() + mSystemName + "/videos" + subFolders};
+    return lookupMediaInDirCache(dirPath, getDisplayName(), sVideoExtensions);
 }
 
 const std::string FileData::getManualPath() const
 {
-    const std::vector<std::string> extList {".pdf"};
+    static const std::vector<std::string> extList {".pdf"};
     std::string subFolders;
 
     // Extract possible subfolders from the path.
@@ -471,17 +526,8 @@ const std::string FileData::getManualPath() const
         subFolders =
             Utils::String::replace(Utils::FileSystem::getParent(mPath), mEnvData->mStartPath, "");
 
-    const std::string tempPath {getMediaDirectory() + mSystemName + "/manuals" + subFolders + "/" +
-                                getDisplayName()};
-
-    // Look for manuals in the media directory.
-    for (size_t i {0}; i < extList.size(); ++i) {
-        std::string mediaPath {tempPath + extList[i]};
-        if (Utils::FileSystem::exists(mediaPath))
-            return mediaPath;
-    }
-
-    return "";
+    const std::string dirPath {getMediaDirectory() + mSystemName + "/manuals" + subFolders};
+    return lookupMediaInDirCache(dirPath, getDisplayName(), extList);
 }
 
 const std::vector<FileData*>& FileData::getChildrenListToDisplay()
