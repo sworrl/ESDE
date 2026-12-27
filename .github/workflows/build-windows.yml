@@ -20,9 +20,9 @@ jobs:
         with:
           arch: x64
 
-      - name: Cache external dependencies and built libs
+      - name: Restore external dependencies cache
         id: deps-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             external/gettext
@@ -41,7 +41,7 @@ jobs:
             *.dll
             es-pdf-converter/poppler-cpp.lib
             es-pdf-converter/*.dll
-          key: esde-win-deps-v3.5.0-v1
+          key: esde-win-deps-v3.5.0-v2
 
       - name: Setup & build external dependencies (unattended)
         if: steps.deps-cache.outputs.cache-hit != 'true'
@@ -69,7 +69,11 @@ jobs:
           copy /Y ..\..\es-app\assets\libintl_Windows.h include\libintl.h || exit /b 1
           cd bin || exit /b 1
           dumpbin /exports libintl-8.dll > exports.txt || exit /b 1
-          python -c "import re; lines=open('exports.txt').read().splitlines(); out=['LIBRARY libintl-8','EXPORTS']; started=False; [out.append(p[3]) for l in lines if (started or ('ordinal hint RVA' in l and (started:=True) and False)) and (not (l.strip()=='Summary' and not (started:=False))) and len((p:=l.split()))>=4 and re.fullmatch(r'\d+',p[0])]; out.append('DllMain'); open('libintl-8.def','w').write('\n'.join(out)+'\n')" || exit /b 1
+          echo LIBRARY libintl-8 > libintl-8.def
+          echo EXPORTS >> libintl-8.def
+          for /f "skip=90 tokens=4" %%A in (exports.txt) do echo %%A >> libintl-8.def
+          echo DllMain >> libintl-8.def
+          type libintl-8.def
           lib /def:libintl-8.def /out:libintl-8.lib /machine:x64 || exit /b 1
           copy /Y libintl-8.dll ..\..\.. || exit /b 1
           copy /Y libintl-8.lib ..\..\.. || exit /b 1
@@ -102,7 +106,9 @@ jobs:
           rename curl-8.24.0_4-win64-mingw curl || exit /b 1
           cd curl\bin || exit /b 1
           dumpbin /exports libcurl-x64.dll > exports.txt || exit /b 1
-          python -c "import re; lines=open('exports.txt').read().splitlines(); out=['LIBRARY libcurl-x64','EXPORTS']; started=False; [out.append(p[3]) for l in lines if (started or ('ordinal hint RVA' in l and (started:=True) and False)) and (not (l.strip()=='Summary' and not (started:=False))) and len((p:=l.split()))>=4 and re.fullmatch(r'\d+',p[0])]; open('libcurl-x64.def','w').write('\n'.join(out)+'\n')" || exit /b 1
+          echo LIBRARY libcurl-x64 > libcurl-x64.def
+          echo EXPORTS >> libcurl-x64.def
+          for /f "skip=19 tokens=4" %%A in (exports.txt) do echo %%A >> libcurl-x64.def
           lib /def:libcurl-x64.def /out:libcurl-x64.lib /machine:x64 || exit /b 1
           copy /Y libcurl-x64.dll ..\..\.. || exit /b 1
           copy /Y libcurl-x64.lib ..\..\.. || exit /b 1
@@ -205,6 +211,29 @@ jobs:
           popd || exit /b 1
           del /Q external\*.zip 2>nul
           exit /b 0
+
+      - name: Save external dependencies cache
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            external/gettext
+            external/icu
+            external/curl
+            external/glew
+            external/harfbuzz
+            external/freetype
+            external/FreeImage
+            external/libgit2
+            external/poppler
+            external/pugixml
+            external/SDL2
+            external/ffmpeg
+            *.lib
+            *.dll
+            es-pdf-converter/poppler-cpp.lib
+            es-pdf-converter/*.dll
+          key: esde-win-deps-v3.5.0-v2
 
       - name: Configure and build ES-DE
         shell: cmd
