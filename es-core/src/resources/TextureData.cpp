@@ -181,6 +181,8 @@ bool TextureData::load()
     // Need to load. See if there is a file.
     if (!mPath.empty()) {
         const ResourceData& data = ResourceManager::getInstance().getFileData(mPath);
+        if (!data.ptr || data.length == 0)
+            return false;
         // Is it an SVG?
         if (Utils::String::toLower(mPath.substr(mPath.size() - 4, std::string::npos)) == ".svg") {
             mScalable = true;

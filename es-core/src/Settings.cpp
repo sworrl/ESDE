@@ -374,6 +374,15 @@ void Settings::setDefaults()
     mBoolMap["DebugSkipMissingThemeFilesCustomCollections"] = {true, true};
     mBoolMap["LegacyGamelistFileLocation"] = {false, false};
     mBoolMap["LazyGamelistPreload"] = {false, false};
+    mStringMap["RemoteMediaURL"] = {"", ""};
+    mStringMap["RemoteMediaCacheDir"] = {"", ""};
+    mIntMap["RemoteMediaCacheMaxMB"] = {8192, 8192};
+    mIntMap["RemoteMediaLatencyThresholdMs"] = {25, 25};
+    mBoolMap["RemoteMediaDisableVideosOnHighLatency"] = {true, true};
+    mBoolMap["RemoteMediaStreamVideos"] = {false, false};
+    mStringMap["RemoteRomCacheDir"] = {"", ""};
+    mIntMap["RemoteRomCacheMaxMB"] = {16384, 16384};
+    mIntMap["RemoteRomCacheMaxFileMB"] = {256, 256};
     mBoolMap["CreatePlaceholderSystemDirectories"] = {false, false};
     mBoolMap["SystemStatusDisplayAll"] = {false, false};
     mStringMap["OpenGLVersion"] = {"", ""};

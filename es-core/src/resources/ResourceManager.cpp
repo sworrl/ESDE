@@ -12,6 +12,7 @@
 #include "Log.h"
 #include "utils/FileSystemUtil.h"
 #include "utils/PlatformUtil.h"
+#include "utils/RemoteMediaClient.h"
 #include "utils/StringUtil.h"
 
 #include <fstream>
@@ -110,6 +111,17 @@ const ResourceData ResourceManager::getFileData(const std::string& path) const
     // Check if its a resource.
     const std::string respath {getResourcePath(path)};
 
+    auto& remote {Utils::RemoteMediaClient::getInstance()};
+    if (remote.isActive()) {
+        std::string relPath;
+        if (remote.extractMediaRelPath(respath, relPath)) {
+            const Utils::RemoteMediaBuffer buf {remote.getMediaBytes(relPath)};
+            if (buf.ptr && buf.length > 0)
+                return ResourceData {buf.ptr, buf.length};
+            return ResourceData {nullptr, 0};
+        }
+    }
+
 #if defined(__ANDROID__)
     // Check in the assets directory using AssetManager.
     SDL_RWops* resFile {SDL_RWFromFile(respath.c_str(), "rb")};
@@ -168,6 +180,13 @@ bool ResourceManager::fileExists(const std::string& path) const
     // If it exists as a resource file, return true.
     if (getResourcePath(path) != path)
         return true;
+
+    auto& remote {Utils::RemoteMediaClient::getInstance()};
+    if (remote.isActive()) {
+        std::string relPath;
+        if (remote.extractMediaRelPath(path, relPath))
+            return remote.hasMedia(relPath);
+    }
 
     return Utils::FileSystem::exists(path);
 }

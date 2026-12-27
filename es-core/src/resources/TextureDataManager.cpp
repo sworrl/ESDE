@@ -12,6 +12,7 @@
 #include "Settings.h"
 #include "resources/TextureData.h"
 #include "resources/TextureResource.h"
+#include "utils/RemoteMediaClient.h"
 
 TextureDataManager::TextureDataManager()
 {
@@ -143,7 +144,10 @@ void TextureDataManager::load(std::shared_ptr<TextureData> tex, bool block)
 TextureLoader::TextureLoader()
     : mExit(false)
 {
-    mThread = std::make_unique<std::thread>(&TextureLoader::threadProc, this);
+    const size_t workerCount {Utils::RemoteMediaClient::getInstance().isActive() ? 4u : 1u};
+    mThreads.reserve(workerCount);
+    for (size_t i {0}; i < workerCount; ++i)
+        mThreads.emplace_back(std::make_unique<std::thread>(&TextureLoader::threadProc, this));
 }
 
 TextureLoader::~TextureLoader()
@@ -152,14 +156,15 @@ TextureLoader::~TextureLoader()
     std::unique_lock<std::mutex> lock(mMutex);
     mTextureDataQ.clear();
     mTextureDataLookup.clear();
+    mExit = true;
     lock.unlock();
 
-    // Exit the thread.
-    mExit = true;
-
-    mEvent.notify_one();
-    mThread->join();
-    mThread.reset();
+    mEvent.notify_all();
+    for (auto& t : mThreads) {
+        if (t && t->joinable())
+            t->join();
+    }
+    mThreads.clear();
 }
 
 void TextureLoader::threadProc()
@@ -167,9 +172,11 @@ void TextureLoader::threadProc()
     while (!mExit) {
         std::shared_ptr<TextureData> textureData;
         {
-            // Wait for an event to say there is something in the queue.
+            // Wait until exit or there is work queued.
             std::unique_lock<std::mutex> lock {mMutex};
-            mEvent.wait(lock);
+            mEvent.wait(lock, [this]() { return mExit.load() || !mTextureDataQ.empty(); });
+            if (mExit)
+                break;
             if (!mTextureDataQ.empty()) {
                 textureData = mTextureDataQ.front();
                 mTextureDataQ.pop_front();

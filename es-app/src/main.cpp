@@ -32,6 +32,7 @@
 #include "utils/FileSystemUtil.h"
 #include "utils/LocalizationUtil.h"
 #include "utils/PlatformUtil.h"
+#include "utils/RemoteMediaClient.h"
 #include "utils/StringUtil.h"
 #include "views/ViewController.h"
 
@@ -861,9 +862,14 @@ int main(int argc, char* argv[])
     }
 
     {
-        // Create the game media folder.
+        // Initialize optional remote media HTTP client before checking MediaDirectory or creating
+        // TextureLoader threads so both benefit from it immediately.
         const std::string mediaDirectory {FileData::getMediaDirectory()};
-        if (!Utils::FileSystem::exists(mediaDirectory)) {
+        Utils::RemoteMediaClient::getInstance().init(mediaDirectory, FileData::getROMDirectory());
+
+        // Create the game media folder when not served via RemoteMediaClient.
+        if (!Utils::RemoteMediaClient::getInstance().isActive() &&
+            !Utils::FileSystem::exists(mediaDirectory)) {
 #if defined(_WIN64)
             LOG(LogInfo) << "Creating game media directory \""
                          << Utils::String::replace(mediaDirectory, "/", "\\") << "\"...";

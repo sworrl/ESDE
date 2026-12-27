@@ -23,6 +23,7 @@
 #include "resources/ResourceManager.h"
 #include "utils/FileSystemUtil.h"
 #include "utils/LocalizationUtil.h"
+#include "utils/RemoteMediaClient.h"
 #include "utils/StringUtil.h"
 #include "views/GamelistView.h"
 #include "views/ViewController.h"
@@ -836,8 +837,13 @@ bool SystemData::loadConfig()
     // over high-latency network mounts.
     std::unordered_set<std::string> romTopLevelEntries;
     bool haveRomTopLevelCache {false};
+    const bool remoteActive {Utils::RemoteMediaClient::getInstance().isActive()};
     const std::string normalizedRomPath {Utils::FileSystem::getGenericPath(rompath)};
-    {
+    if (remoteActive) {
+        romTopLevelEntries = Utils::RemoteMediaClient::getInstance().getRomSystems();
+        haveRomTopLevelCache = !romTopLevelEntries.empty();
+    }
+    else {
         const Utils::FileSystem::StringList topEntries {Utils::FileSystem::getDirContent(rompath)};
         if (!topEntries.empty()) {
             haveRomTopLevelCache = true;
@@ -1024,6 +1030,7 @@ bool SystemData::loadConfig()
             path = Utils::FileSystem::expandHomePath(path);
 
             // Fast-reject missing top-level system directories using the batched ROMDirectory scan.
+            bool verifiedRemoteDir {false};
             if (haveRomTopLevelCache) {
                 const std::string genericPath {Utils::FileSystem::getGenericPath(path)};
                 if (genericPath.size() > normalizedRomPath.size() &&
@@ -1044,44 +1051,50 @@ bool SystemData::loadConfig()
 #if defined(_WIN64)
                     topDir = Utils::String::toLower(topDir);
 #endif
-                    if (!topDir.empty() &&
-                        romTopLevelEntries.find(topDir) == romTopLevelEntries.cend()) {
-                        LOG(LogDebug) << "SystemData::loadConfig(): Skipping system \"" << name
-                                      << "\" as top-level directory \"" << topDir
-                                      << "\" was not found in ROMDirectory";
-                        continue;
+                    if (!topDir.empty()) {
+                        if (romTopLevelEntries.find(topDir) == romTopLevelEntries.cend()) {
+                            LOG(LogDebug) << "SystemData::loadConfig(): Skipping system \"" << name
+                                          << "\" as top-level directory \"" << topDir
+                                          << "\" was not found in ROMDirectory";
+                            continue;
+                        }
+                        if (remoteActive && slashPos == std::string::npos)
+                            verifiedRemoteDir = true;
                     }
                 }
             }
 
             // Check that the ROM directory for the system is valid or otherwise abort the
-            // processing.
-            if (!Utils::FileSystem::exists(path)) {
-                LOG(LogDebug) << "SystemData::loadConfig(): Skipping system \"" << name
+            // processing. When verified via the remote index, skip redundant SMB stat calls.
+            if (!verifiedRemoteDir) {
+                if (!Utils::FileSystem::exists(path)) {
+                    LOG(LogDebug) << "SystemData::loadConfig(): Skipping system \"" << name
 #if defined(_WIN64)
-                              << "\" as the defined ROM directory \""
-                              << Utils::String::replace(path, "/", "\\")
+                                  << "\" as the defined ROM directory \""
+                                  << Utils::String::replace(path, "/", "\\")
 #else
-                              << "\" as the defined ROM directory \"" << path
+                                  << "\" as the defined ROM directory \"" << path
 #endif
-                              << "\" does not exist";
-                continue;
-            }
-            if (!Utils::FileSystem::isDirectory(path)) {
-                LOG(LogDebug) << "SystemData::loadConfig(): Skipping system \"" << name
-                              << "\" as the defined ROM directory \"" << path
-                              << "\" is not actually a directory";
-                continue;
-            }
-            if (Utils::FileSystem::isSymlink(path)) {
-                // Make sure that the symlink is not pointing to somewhere higher in the hierarchy
-                // as that would lead to an infite loop, meaning the application would never start.
-                const std::string& resolvedRompath {Utils::FileSystem::getCanonicalPath(rompath)};
-                if (resolvedRompath.find(Utils::FileSystem::getCanonicalPath(path)) == 0) {
-                    LOG(LogWarning)
-                        << "Skipping system \"" << name << "\" as the defined ROM directory \""
-                        << path << "\" is an infinitely recursive symlink";
+                                  << "\" does not exist";
                     continue;
+                }
+                if (!Utils::FileSystem::isDirectory(path)) {
+                    LOG(LogDebug) << "SystemData::loadConfig(): Skipping system \"" << name
+                                  << "\" as the defined ROM directory \"" << path
+                                  << "\" is not actually a directory";
+                    continue;
+                }
+                if (Utils::FileSystem::isSymlink(path)) {
+                    // Make sure that the symlink is not pointing to somewhere higher in the
+                    // hierarchy as that would lead to an infite loop, meaning the application
+                    // would never start.
+                    const std::string& resolvedRompath {Utils::FileSystem::getCanonicalPath(rompath)};
+                    if (resolvedRompath.find(Utils::FileSystem::getCanonicalPath(path)) == 0) {
+                        LOG(LogWarning)
+                            << "Skipping system \"" << name << "\" as the defined ROM directory \""
+                            << path << "\" is an infinitely recursive symlink";
+                        continue;
+                    }
                 }
             }
 

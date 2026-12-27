@@ -23,6 +23,7 @@
 #include "Window.h"
 #include "utils/FileSystemUtil.h"
 #include "utils/PlatformUtil.h"
+#include "utils/RemoteMediaClient.h"
 #include "utils/TimeUtil.h"
 #include "views/GamelistView.h"
 #include "views/ViewController.h"
@@ -417,6 +418,10 @@ const std::string FileData::getMediafilePath(const std::string& subdirectory) co
         subFolders =
             Utils::String::replace(Utils::FileSystem::getParent(mPath), mEnvData->mStartPath, "");
 
+    auto& remote {Utils::RemoteMediaClient::getInstance()};
+    if (remote.isActive())
+        return remote.findMedia(mSystemName, subdirectory, subFolders, getDisplayName());
+
     const std::string dirPath {getMediaDirectory() + mSystemName + "/" + subdirectory + subFolders};
     return lookupMediaInDirCache(dirPath, getDisplayName(), sImageExtensions);
 }
@@ -512,6 +517,24 @@ const std::string FileData::getVideoPath() const
         subFolders =
             Utils::String::replace(Utils::FileSystem::getParent(mPath), mEnvData->mStartPath, "");
 
+    auto& remote {Utils::RemoteMediaClient::getInstance()};
+    if (remote.isActive()) {
+        if (remote.isHighLatency() &&
+            Settings::getInstance()->getBool("RemoteMediaDisableVideosOnHighLatency")) {
+            return "";
+        }
+        const std::string localPath {
+            remote.findMedia(mSystemName, "videos", subFolders, getDisplayName())};
+        if (localPath.empty())
+            return "";
+        if (Settings::getInstance()->getBool("RemoteMediaStreamVideos")) {
+            std::string relPath;
+            if (remote.extractMediaRelPath(localPath, relPath))
+                return remote.buildMediaUrl(relPath, false);
+        }
+        return localPath;
+    }
+
     const std::string dirPath {getMediaDirectory() + mSystemName + "/videos" + subFolders};
     return lookupMediaInDirCache(dirPath, getDisplayName(), sVideoExtensions);
 }
@@ -525,6 +548,10 @@ const std::string FileData::getManualPath() const
     if (mEnvData->mStartPath != "")
         subFolders =
             Utils::String::replace(Utils::FileSystem::getParent(mPath), mEnvData->mStartPath, "");
+
+    auto& remote {Utils::RemoteMediaClient::getInstance()};
+    if (remote.isActive())
+        return remote.findMedia(mSystemName, "manuals", subFolders, getDisplayName());
 
     const std::string dirPath {getMediaDirectory() + mSystemName + "/manuals" + subFolders};
     return lookupMediaInDirCache(dirPath, getDisplayName(), extList);
@@ -1125,6 +1152,15 @@ void FileData::launchGame()
                 baseName = baseName.substr(0, baseName.find("."));
                 break;
             }
+        }
+    }
+    else if (mType == GAME && Utils::RemoteMediaClient::getInstance().isActive() &&
+             Utils::RemoteMediaClient::getInstance().isHighLatency()) {
+        const std::string cachedRom {
+            Utils::RemoteMediaClient::getInstance().prepareLocalRom(mSystemName, mPath)};
+        if (cachedRom != mPath) {
+            romPath = Utils::FileSystem::getEscapedPath(cachedRom);
+            romRaw = Utils::FileSystem::getPreferredPath(cachedRom);
         }
     }
 
