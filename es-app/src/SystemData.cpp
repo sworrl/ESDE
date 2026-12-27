@@ -33,6 +33,7 @@
 #include <fstream>
 #include <pugixml.hpp>
 #include <random>
+#include <unordered_set>
 
 FindRules::FindRules()
 {
@@ -827,7 +828,28 @@ bool SystemData::loadConfig()
 
     const std::vector<std::string>& configPaths {getConfigPath()};
     const std::string& rompath {FileData::getROMDirectory()};
+    const bool parseGamelistOnly {Settings::getInstance()->getBool("ParseGamelistOnly")};
+    const bool legacyGamelist {Settings::getInstance()->getBool("LegacyGamelistFileLocation")};
     bool onlyProcessCustomFile {false};
+
+    // Pre-fetch top-level entries under ROMDirectory in one pass to avoid per-system stat calls
+    // over high-latency network mounts.
+    std::unordered_set<std::string> romTopLevelEntries;
+    bool haveRomTopLevelCache {false};
+    const std::string normalizedRomPath {Utils::FileSystem::getGenericPath(rompath)};
+    {
+        const Utils::FileSystem::StringList topEntries {Utils::FileSystem::getDirContent(rompath)};
+        if (!topEntries.empty()) {
+            haveRomTopLevelCache = true;
+            for (const std::string& entry : topEntries) {
+                std::string entryName {Utils::FileSystem::getFileName(entry)};
+#if defined(_WIN64)
+                entryName = Utils::String::toLower(entryName);
+#endif
+                romTopLevelEntries.emplace(std::move(entryName));
+            }
+        }
+    }
 
     const bool splashScreen {Settings::getInstance()->getBool("SplashScreen")};
     float systemCount {0.0f};
@@ -975,6 +997,19 @@ bool SystemData::loadConfig()
             if (nameFindFunc())
                 continue;
 
+            // When ParseGamelistOnly is enabled and legacy gamelist location is disabled, skip
+            // systems that have no local gamelist.xml before probing ROMDirectory.
+            if (parseGamelistOnly && !legacyGamelist) {
+                const std::string localGamelistPath {Utils::FileSystem::getAppDataDirectory() +
+                                                     "/gamelists/" + name + "/gamelist.xml"};
+                if (!Utils::FileSystem::exists(localGamelistPath)) {
+                    LOG(LogDebug) << "SystemData::loadConfig(): Skipping system \"" << name
+                                  << "\" as ParseGamelistOnly is enabled and no local "
+                                     "gamelist.xml exists";
+                    continue;
+                }
+            }
+
             // If there is a %ROMPATH% variable set for the system, expand it. By doing this
             // it's possible to use either absolute ROM paths in es_systems.xml or to utilize
             // the ROM path configured as ROMDirectory in es_settings.xml. If it's set to ""
@@ -987,6 +1022,37 @@ bool SystemData::loadConfig()
 
             // In case ~ is used, expand it to the home directory path.
             path = Utils::FileSystem::expandHomePath(path);
+
+            // Fast-reject missing top-level system directories using the batched ROMDirectory scan.
+            if (haveRomTopLevelCache) {
+                const std::string genericPath {Utils::FileSystem::getGenericPath(path)};
+                if (genericPath.size() > normalizedRomPath.size() &&
+                    Utils::String::startsWith(
+#if defined(_WIN64)
+                        Utils::String::toLower(genericPath),
+                        Utils::String::toLower(normalizedRomPath)
+#else
+                        genericPath, normalizedRomPath
+#endif
+                    )) {
+                    std::string rel {genericPath.substr(normalizedRomPath.size())};
+                    while (!rel.empty() && rel.front() == '/')
+                        rel.erase(rel.begin());
+                    const size_t slashPos {rel.find('/')};
+                    std::string topDir {slashPos == std::string::npos ? rel :
+                                                                        rel.substr(0, slashPos)};
+#if defined(_WIN64)
+                    topDir = Utils::String::toLower(topDir);
+#endif
+                    if (!topDir.empty() &&
+                        romTopLevelEntries.find(topDir) == romTopLevelEntries.cend()) {
+                        LOG(LogDebug) << "SystemData::loadConfig(): Skipping system \"" << name
+                                      << "\" as top-level directory \"" << topDir
+                                      << "\" was not found in ROMDirectory";
+                        continue;
+                    }
+                }
+            }
 
             // Check that the ROM directory for the system is valid or otherwise abort the
             // processing.
@@ -1722,22 +1788,9 @@ std::string SystemData::getGamelistPath(bool forWrite) const
     const std::string gamelistPath {Utils::FileSystem::getAppDataDirectory() + "/gamelists/" +
                                     mName};
 
-    if (Utils::FileSystem::exists(filePath)) {
-        if (Settings::getInstance()->getBool("LegacyGamelistFileLocation")) {
-            return filePath;
-        }
-        else {
-#if defined(_WIN64)
-            LOG(LogWarning) << "Found a gamelist.xml file in \""
-                            << Utils::String::replace(mRootFolder->getPath(), "/", "\\")
-                            << "\\\" which will not get loaded, move it to \"" << gamelistPath
-                            << "\\\" or otherwise delete it";
-#else
-            LOG(LogWarning) << "Found a gamelist.xml file in \"" << mRootFolder->getPath()
-                            << "/\" which will not get loaded, move it to \"" << gamelistPath
-                            << "/\" or otherwise delete it";
-#endif
-        }
+    if (Settings::getInstance()->getBool("LegacyGamelistFileLocation") &&
+        Utils::FileSystem::exists(filePath)) {
+        return filePath;
     }
 
     filePath = gamelistPath + "/gamelist.xml";
