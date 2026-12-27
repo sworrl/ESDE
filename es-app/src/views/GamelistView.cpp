@@ -1334,5 +1334,6 @@ void GamelistView::setGameImage(FileData* file, GuiComponent* comp)
     }
 
     // Sets per-game overrides of static images using the game file basename.
-    comp->setGameOverrideImage(Utils::FileSystem::getStem(file->getPath()), file->getSystemName());
+    comp->setGameOverrideImage(Utils::FileSystem::getStem(file->getPath(), false),
+                               file->getSystemName());
 }

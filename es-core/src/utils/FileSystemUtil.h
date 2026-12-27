@@ -49,7 +49,7 @@ namespace Utils
                                     const std::string& base = getCWDPath());
         std::string getParent(const std::string& path);
         std::string getFileName(const std::string& path);
-        std::string getStem(const std::string& path);
+        std::string getStem(const std::string& path, const bool checkIsDirectory = true);
         std::string getExtension(const std::string& path);
         long getFileSize(const std::filesystem::path& path);
         std::string expandHomePath(const std::string& path, const bool systemHome = false);

@@ -41,7 +41,11 @@ public:
     const std::string& getName() { return metadata.get("name"); }
     const std::string& getSortName();
     // Returns our best guess at the "real" name for this file.
-    std::string getDisplayName() const { return Utils::FileSystem::getStem(mPath); }
+    std::string getDisplayName() const
+    {
+        return (mType == FOLDER) ? Utils::FileSystem::getFileName(mPath) :
+                                   Utils::FileSystem::getStem(mPath, false);
+    }
     std::string getCleanName() const
     {
         return Utils::String::removeParenthesis(this->getDisplayName());

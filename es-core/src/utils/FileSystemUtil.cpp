@@ -610,7 +610,7 @@ namespace Utils
             return genericPath;
         }
 
-        std::string getStem(const std::string& path)
+        std::string getStem(const std::string& path, const bool checkIsDirectory)
         {
             std::string fileName {getFileName(path)};
             size_t offset {std::string::npos};
@@ -619,7 +619,7 @@ namespace Utils
             if (fileName == ".")
                 return fileName;
 
-            if (!Utils::FileSystem::isDirectory(path)) {
+            if (!checkIsDirectory || !Utils::FileSystem::isDirectory(path)) {
                 // Find last '.' and erase the extension.
                 if ((offset = fileName.find_last_of('.')) != std::string::npos)
                     return fileName.erase(offset);
