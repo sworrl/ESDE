@@ -55,7 +55,8 @@ namespace Utils
         std::string expandHomePath(const std::string& path, const bool systemHome = false);
         std::string resolveRelativePath(const std::string& path,
                                         const std::string& relativeTo,
-                                        const bool allowHome);
+                                        const bool allowHome,
+                                        const bool relativeToIsDir = false);
         std::string createRelativePath(const std::string& path,
                                        const std::string& relativeTo,
                                        const bool allowHome);

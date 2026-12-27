@@ -240,7 +240,7 @@ namespace GamelistFileParser
             for (pugi::xml_node fileNode {root.child(tag.c_str())}; fileNode;
                  fileNode = fileNode.next_sibling(tag.c_str())) {
                 const std::string& path {Utils::FileSystem::resolveRelativePath(
-                    fileNode.child("path").text().get(), relativeTo, false)};
+                    fileNode.child("path").text().get(), relativeTo, false, true)};
 
                 if (!trustGamelist && !Utils::FileSystem::exists(path)) {
 #if defined(_WIN64)
@@ -515,7 +515,7 @@ namespace GamelistFileParser
 
                     const std::string& nodePath {
                         Utils::FileSystem::getCanonicalPath(Utils::FileSystem::resolveRelativePath(
-                            pathNode.text().get(), system->getStartPath(), true))};
+                            pathNode.text().get(), system->getStartPath(), true, true))};
                     const std::string& gamePath {
                         Utils::FileSystem::getCanonicalPath((*fit)->getPath())};
 

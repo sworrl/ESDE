@@ -115,7 +115,7 @@ MetaDataList MetaDataList::createFromXML(MetaDataListType type,
             // If it's a path, resolve relative paths.
             std::string value {md.text().get()};
             if (it->type == MD_PATH)
-                value = Utils::FileSystem::resolveRelativePath(value, relativeTo, true);
+                value = Utils::FileSystem::resolveRelativePath(value, relativeTo, true, true);
             mdl.set(it->key, value);
         }
         else {

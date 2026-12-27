@@ -678,11 +678,13 @@ namespace Utils
 
         std::string resolveRelativePath(const std::string& path,
                                         const std::string& relativeTo,
-                                        const bool allowHome)
+                                        const bool allowHome,
+                                        const bool relativeToIsDir)
         {
             const std::string& genericPath {getGenericPath(path)};
-            const std::string& relativeToVar {isDirectory(relativeTo) ? getGenericPath(relativeTo) :
-                                                                        getParent(relativeTo)};
+            const std::string& relativeToVar {(relativeToIsDir || isDirectory(relativeTo)) ?
+                                                  getGenericPath(relativeTo) :
+                                                  getParent(relativeTo)};
 
             // Nothing to resolve.
             if (!genericPath.length())
