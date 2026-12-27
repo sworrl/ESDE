@@ -1394,10 +1394,15 @@ void ViewController::preload()
         getSystemListView();
 
     const bool splashScreen {Settings::getInstance()->getBool("SplashScreen")};
+    const bool lazyPreload {Settings::getInstance()->getBool("LazyGamelistPreload")};
     float loadedSystems {0.0f};
     unsigned int lastTime {0};
     unsigned int accumulator {0};
     SDL_Event event {};
+
+    if (lazyPreload) {
+        LOG(LogInfo) << "Lazy gamelist preloading enabled; deferring GamelistView creation";
+    }
 
     for (auto it = SystemData::sSystemVector.cbegin(); // Line break.
          it != SystemData::sSystemVector.cend(); ++it) {
@@ -1418,6 +1423,10 @@ void ViewController::preload()
 #endif
         };
 
+        (*it)->getIndex()->resetFilters();
+        if (lazyPreload)
+            continue;
+
         const std::string entryType {(*it)->isCustomCollection() ? "custom collection" : "system"};
         LOG(LogDebug) << "ViewController::preload(): Populating gamelist for " << entryType << " \""
                       << (*it)->getName() << "\"";
@@ -1436,7 +1445,6 @@ void ViewController::preload()
                 lastTime += SDL_GetTicks() - curTime;
             }
         }
-        (*it)->getIndex()->resetFilters();
         getGamelistView(*it)->preloadGamelist();
     }
 
