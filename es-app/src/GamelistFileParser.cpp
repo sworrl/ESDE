@@ -24,7 +24,8 @@ namespace GamelistFileParser
         // First, verify that path is within the system's root folder.
         FileData* root {system->getRootFolder()};
         bool contains {false};
-        std::string relative {Utils::FileSystem::removeCommonPath(path, root->getPath(), contains)};
+        std::string relative {
+            Utils::FileSystem::removeCommonPath(path, root->getPath(), contains, true)};
 
         if (!contains) {
             LOG(LogError) << "Path \"" << path << "\" is outside system path \""
@@ -370,7 +371,7 @@ namespace GamelistFileParser
             // work if we change the ROM folder location in the future.
             newNode.prepend_child("path").text().set(
                 Utils::FileSystem::createRelativePath(file->getPath(), system->getStartPath(),
-                                                      false)
+                                                      false, true)
                     .c_str());
         }
     }

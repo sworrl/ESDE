@@ -61,7 +61,11 @@ FileData::FileData(FileType type,
         metadata.set("name", MameNames::getInstance().getCleanName(getCleanName()));
     }
     else {
-        if (metadata.getType() == FOLDER_METADATA && Utils::FileSystem::isHidden(mPath))
+        if (metadata.getType() == FOLDER_METADATA &&
+            (Utils::RemoteMediaClient::getInstance().isActive() ?
+                 (!Utils::FileSystem::getFileName(mPath).empty() &&
+                  Utils::FileSystem::getFileName(mPath)[0] == '.') :
+                 Utils::FileSystem::isHidden(mPath)))
             metadata.set("name", Utils::FileSystem::getFileName(mPath));
         else
             metadata.set("name", getDisplayName());

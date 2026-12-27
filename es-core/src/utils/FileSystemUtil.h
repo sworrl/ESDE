@@ -59,10 +59,12 @@ namespace Utils
                                         const bool relativeToIsDir = false);
         std::string createRelativePath(const std::string& path,
                                        const std::string& relativeTo,
-                                       const bool allowHome);
+                                       const bool allowHome,
+                                       const bool relativeToIsDir = false);
         std::string removeCommonPath(const std::string& path,
                                      const std::string& commonArg,
-                                     bool& contains);
+                                     bool& contains,
+                                     const bool commonIsDir = false);
         std::string resolveSymlink(const std::string& path);
         bool copyFile(const std::string& sourcePath,
                       const std::string& destinationPath,

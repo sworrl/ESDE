@@ -704,16 +704,17 @@ namespace Utils
 
         std::string createRelativePath(const std::string& path,
                                        const std::string& relativeTo,
-                                       const bool allowHome)
+                                       const bool allowHome,
+                                       const bool relativeToIsDir)
         {
             bool contains {false};
-            std::string relativePath {removeCommonPath(path, relativeTo, contains)};
+            std::string relativePath {removeCommonPath(path, relativeTo, contains, relativeToIsDir)};
 
             if (contains)
                 return ("./" + relativePath);
 
             if (allowHome) {
-                relativePath = removeCommonPath(path, getHomePath(), contains);
+                relativePath = removeCommonPath(path, getHomePath(), contains, true);
 
                 if (contains)
                     return ("~/" + relativePath);
@@ -723,11 +724,13 @@ namespace Utils
 
         std::string removeCommonPath(const std::string& path,
                                      const std::string& commonArg,
-                                     bool& contains)
+                                     bool& contains,
+                                     const bool commonIsDir)
         {
             const std::string& genericPath {getGenericPath(path)};
-            const std::string& common {isDirectory(commonArg) ? getGenericPath(commonArg) :
-                                                                getParent(commonArg)};
+            const std::string& common {(commonIsDir || isDirectory(commonArg)) ?
+                                           getGenericPath(commonArg) :
+                                           getParent(commonArg)};
 
             if (genericPath.find(common) == 0) {
                 contains = true;
